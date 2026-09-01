@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Astronomical Feature Detector</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="pulsar"></div>
+    <div class="blackhole bh1"></div>
+    <div class="blackhole bh2"></div>
+    <div class="blackhole bh3"></div>
+
+    <!-- 8 Scattered Shooting Stars -->
+    <div class="shooting-star ss1"></div>
+    <div class="shooting-star ss2"></div>
+    <div class="shooting-star ss3"></div>
+    <div class="shooting-star ss4"></div>
+    <div class="shooting-star ss5"></div>
+    <div class="shooting-star ss6"></div>
+    <div class="shooting-star ss7"></div>
+    <div class="shooting-star ss8"></div>
+
+    <div class="container">
+        <header>
+            <h1>Astronomical Feature AI Detector</h1>
+            <p>Select an astronomical image or use your camera to detect and capture targets.</p>
+        </header>
+
+        <main>
+            <div class="card">
+                <div class="controls">
+                    <label for="imageInput" class="btn file-label">Choose File</label>
+                    <input type="file" id="imageInput" accept="image/*">
+                    <button id="cameraToggleBtn" class="btn secondary-btn" onclick="toggleCamera()">Use Camera</button>
+                    <button id="analyzeBtn" class="btn primary-btn" onclick="analyzeImage()">Analyze Image</button>
+                </div>
+
+                <div id="cameraContainer" style="display: none;">
+                    <video id="webcam" autoplay playsinline></video>
+                    <button id="captureBtn" class="btn primary-btn" onclick="captureFromCamera()">Capture & Analyze</button>
+                </div>
+
+                <div id="results" class="result-box">
+                    <div class="result-content">
+                        <div class="image-wrapper">
+                            <img id="outputImage" alt="Detection Output" style="display: none;">
+                        </div>
+                        <div id="featureListContainer" class="side-panel" style="display: none;">
+                            <h3>Cataloged Features</h3>
+                            <ul id="featureList"></ul>
+                        </div>
+                    </div>
+                    <p id="statusText">Upload an image or start the camera to analyze captured targets.</p>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <canvas id="captureCanvas" style="display: none;"></canvas>
+    <script src="script.js"></script>
+</body>
+</html>
