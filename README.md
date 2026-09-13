@@ -25,10 +25,9 @@ CORS MiddleWare - Configured for cross-origin frontend/backend integration
 
 Project Structure
 
-text
-├── app.py              - FastAPI server & image processing logic (OpenCV)
-├── index.html          - Web application UI structure
-├── style.css           - Custom celestial theme & CSS animations
-├── script.js           - Async API fetch logic, webcam streaming & canvas handling
-├── requirements.txt    - Python backend dependencies
-└── README.md           - Project documentation
+app.py              - FastAPI server & image processing logic (OpenCV)
+index.html          - Web application UI structure
+style.css           - Custom celestial theme & CSS animations
+script.js           - Async API fetch logic, webcam streaming & canvas handling
+requirements.txt    - Python backend dependencies
+README.md           - Project documentation
