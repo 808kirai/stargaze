@@ -10,7 +10,8 @@ const capture_button = el("capture");
 const camera_box = el("camera");
 const video = el("video");
 const status_line = el("status");
-const result = el("result");
+const plate = el("plate");
+const empty = el("empty");
 const picture = el("picture");
 const catalog = el("catalog");
 const list = el("features");
@@ -25,7 +26,15 @@ function say(text, tone = "") {
 
 function set_busy(on) {
     busy = on;
-    for (const button of [choose_button, camera_button, capture_button]) button.disabled = on;
+    plate.setAttribute("aria-busy", on);
+    for (const button of [choose_button, camera_button, capture_button, empty]) button.disabled = on;
+}
+
+// the plate shows one thing at a time, the empty chart, the camera or the checked photo
+function view(name) {
+    empty.hidden = name !== "empty";
+    camera_box.hidden = name !== "camera";
+    picture.hidden = name !== "picture";
 }
 
 async function check(file, name = file.name) {
@@ -54,7 +63,7 @@ function show(body) {
     picture.alt = body.message;
     list.replaceChildren(...body.features.map(row));
     catalog.hidden = body.features.length === 0;
-    result.hidden = false;
+    view("picture");
     say(body.message, body.found ? "good" : "");
 }
 
@@ -85,7 +94,7 @@ async function open_camera() {
         return say(blocked ? "Camera access is blocked. Allow it in the browser and try again." : "Couldn't find a camera to use.", "bad");
     }
     video.srcObject = stream;
-    camera_box.hidden = false;
+    view("camera");
     camera_button.textContent = "Close camera";
     say("Point the camera at the sky, then take a photo.");
 }
@@ -94,7 +103,7 @@ function close_camera() {
     stream.getTracks().forEach((track) => track.stop());
     stream = null;
     video.srcObject = null;
-    camera_box.hidden = true;
+    view(picture.getAttribute("src") ? "picture" : "empty");
     camera_button.textContent = "Use camera";
 }
 
@@ -104,10 +113,12 @@ function take_photo() {
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
     canvas.getContext("2d").drawImage(video, 0, 0);
+    close_camera();
     canvas.toBlob((blob) => blob && check(blob, "camera.jpg"), "image/jpeg", 0.92);
 }
 
 choose_button.addEventListener("click", () => file_input.click());
+empty.addEventListener("click", () => file_input.click());
 file_input.addEventListener("change", () => {
     if (file_input.files[0]) check(file_input.files[0]);
     // cleared so picking the same photo again checks it again
