@@ -12,7 +12,6 @@
     <div class="blackhole bh2"></div>
     <div class="blackhole bh3"></div>
 
-    <!-- 8 Scattered Shooting Stars -->
     <div class="shooting-star ss1"></div>
     <div class="shooting-star ss2"></div>
     <div class="shooting-star ss3"></div>
@@ -25,40 +24,38 @@
     <div class="container">
         <header>
             <h1>Stargaze</h1>
-            <p>Select an astronomical image or use your camera to detect and capture targets.</p>
+            <p>Finds the stars, nebulae and galaxy cores in a night sky photo.</p>
         </header>
 
         <main>
             <div class="card">
                 <div class="controls">
-                    <label for="imageInput" class="btn file-label">Choose File</label>
-                    <input type="file" id="imageInput" accept="image/*">
-                    <button id="cameraToggleBtn" class="btn secondary-btn" onclick="toggleCamera()">Use Camera</button>
-                    <button id="analyzeBtn" class="btn primary-btn" onclick="analyzeImage()">Analyze Image</button>
+                    <button id="choose" class="btn primary-btn">Choose a photo</button>
+                    <button id="camera-button" class="btn secondary-btn">Use camera</button>
+                    <input type="file" id="file" accept="image/*" hidden>
                 </div>
 
-                <div id="cameraContainer" style="display: none;">
-                    <video id="webcam" autoplay playsinline></video>
-                    <button id="captureBtn" class="btn primary-btn" onclick="captureFromCamera()">Capture & Analyze</button>
+                <div id="camera" hidden>
+                    <video id="video" autoplay playsinline muted></video>
+                    <button id="capture" class="btn primary-btn">Take photo</button>
                 </div>
 
-                <div id="results" class="result-box">
-                    <div class="result-content">
+                <div class="result-box">
+                    <div id="result" class="result-content" hidden>
                         <div class="image-wrapper">
-                            <img id="outputImage" alt="Detection Output" style="display: none;">
+                            <img id="picture" alt="">
                         </div>
-                        <div id="featureListContainer" class="side-panel" style="display: none;">
-                            <h3>Cataloged Features</h3>
-                            <ul id="featureList"></ul>
+                        <div id="catalog" class="side-panel">
+                            <h3>Found</h3>
+                            <ol id="features"></ol>
                         </div>
                     </div>
-                    <p id="statusText">Upload an image or start the camera to analyze captured targets.</p>
+                    <p id="status" role="status" aria-live="polite">Choose a night sky photo, drop one on the page, or use your camera.</p>
                 </div>
             </div>
         </main>
     </div>
 
-    <canvas id="captureCanvas" style="display: none;"></canvas>
     <script src="script.js"></script>
 </body>
 </html>
