@@ -43,7 +43,7 @@ async function check(file, name = file.name) {
         if (response.ok) show(body);
         else say(body.detail || `The server couldn't check that one (error ${response.status}).`, "bad");
     } catch {
-        say("Can't reach the Nyota server. Start it with python app.py, then open http://127.0.0.1:8001", "bad");
+        say("Can't reach the Stargaze server. Start it with python app.py, then open http://127.0.0.1:8001", "bad");
     } finally {
         set_busy(false);
     }
