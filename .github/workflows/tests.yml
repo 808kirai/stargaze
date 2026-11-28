@@ -1,0 +1,25 @@
+name: tests
+
+# lint and run the tests on every push to any branch and on pull requests
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.12", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: install
+        run: pip install -r requirements-dev.txt ruff==0.17.6
+      - name: lint
+        run: ruff check .
+      - name: test
+        run: python -m pytest -q
