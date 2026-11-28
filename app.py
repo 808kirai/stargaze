@@ -19,6 +19,11 @@ max_side = 2000
 # only the biggest features get a box, the rest are counted
 max_features = 60
 
+# anything wider than this is glow, not a star
+star_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (25, 25))
+# how far above the sky around it a point has to be, at least
+min_star_lift = 30
+
 # box colours in rgb, the page shows the same ones next to the list
 colours = {
     "star": (134, 239, 172),
@@ -76,6 +81,24 @@ def centre(box):
     return x + w / 2, y + h / 2
 
 
+def find_stars(gray, total):
+    smooth = cv2.GaussianBlur(gray, (3, 3), 0)
+    # a star stands out from the sky right around it, so the wide glow of nebulae and galaxies is taken away first
+    points = cv2.morphologyEx(smooth, cv2.MORPH_TOPHAT, star_kernel)
+    # how grainy the sky is, from the middle of the spread so the stars themselves don't count
+    noise = 1.4826 * np.median(np.abs(smooth.astype(np.int16) - np.median(smooth)))
+    _, mask = cv2.threshold(points, max(min_star_lift, 6 * noise), 255, cv2.THRESH_BINARY)
+    _, _, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+    stars = []
+    for x, y, w, h, area in stats[1:].tolist():
+        if not 3 <= area <= total * 0.003:
+            continue
+        # a star fills most of a squarish box, trails and streaks don't
+        if max(w, h) <= 2 * min(w, h) and area >= 0.45 * w * h:
+            stars.append({"kind": "star", "box": (x, y, w, h), "area": area})
+    return stars
+
+
 def find_features(rgb):
     """returns none when the photo isn't a night sky, otherwise every feature found, biggest first"""
     gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
@@ -104,16 +127,7 @@ def find_features(rgb):
             kind = "star cluster"
         patches.append({"kind": kind, "box": cv2.boundingRect(outline), "area": area})
 
-    # small, round and very bright points are stars
-    stars = []
-    _, bright = cv2.threshold(blurred, 210, 255, cv2.THRESH_BINARY)
-    for outline in outlines(bright):
-        area = cv2.contourArea(outline)
-        perimeter = cv2.arcLength(outline, True)
-        if perimeter == 0 or not 5 < area <= total * 0.003:
-            continue
-        if 4 * np.pi * area / perimeter**2 > 0.55:
-            stars.append({"kind": "star", "box": cv2.boundingRect(outline), "area": area})
+    stars = find_stars(gray, total)
 
     # a patch around just one star is that star's own glow, so it gets one box
     for patch in list(patches):
@@ -144,18 +158,20 @@ def draw(rgb, features):
     out = rgb.copy()
     long_side = max(rgb.shape[:2])
     line = max(1, round(long_side / 700))
-    scale = max(0.4, long_side / 1800)
+    # tags stay small next to tiny stars but readable on a big photo
+    scale = max(0.35, long_side / 3000)
+    weight = max(1, line - 1)
     font = cv2.FONT_HERSHEY_SIMPLEX
     for number, feature in enumerate(features, start=1):
         x, y, w, h = feature["box"]
         colour = colours[feature["kind"]]
         cv2.rectangle(out, (x, y), (x + w, y + h), colour, line)
         tag = str(number)
-        (text_w, text_h), _ = cv2.getTextSize(tag, font, scale, line)
-        pad = max(2, line * 2)
+        (text_w, text_h), _ = cv2.getTextSize(tag, font, scale, weight)
+        pad = max(2, line)
         top = tag_top(y, text_h + 2 * pad)
         cv2.rectangle(out, (x, top), (x + text_w + 2 * pad, top + text_h + 2 * pad), colour, -1)
-        cv2.putText(out, tag, (x + pad, top + text_h + pad), font, scale, (3, 7, 18), line, cv2.LINE_AA)
+        cv2.putText(out, tag, (x + pad, top + text_h + pad), font, scale, (3, 7, 18), weight, cv2.LINE_AA)
     return out
 
 
