@@ -161,14 +161,14 @@ input[type="file"] {
     transform: translateY(-2px);
 }
 
-.secondary-btn, .file-label {
+.secondary-btn {
     background-color: var(--slate-solid);
     color: #ffffff;
     border-color: var(--border-blue);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
 }
 
-.secondary-btn:hover, .file-label:hover {
+.secondary-btn:hover {
     background-color: var(--slate-hover);
     border-color: var(--blue-glow);
     transform: translateY(-2px);
@@ -179,7 +179,7 @@ input[type="file"] {
 }
 
 /* Camera Frame */
-#cameraContainer {
+#camera {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -187,7 +187,7 @@ input[type="file"] {
     margin-bottom: 1.5rem;
 }
 
-#webcam {
+#video {
     width: 100%;
     max-width: 640px;
     border: 1px solid var(--border-blue);
@@ -217,7 +217,7 @@ input[type="file"] {
     overflow: hidden;
 }
 
-#outputImage {
+#picture {
     width: 100%;
     display: block;
 }
@@ -246,14 +246,14 @@ input[type="file"] {
     padding-bottom: 0.5rem;
 }
 
-#featureList {
+#features {
     list-style: none;
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
 }
 
-.feature-item {
+#features li {
     display: flex;
     align-items: center;
     gap: 0.75rem;
@@ -263,27 +263,27 @@ input[type="file"] {
     border-radius: 6px;
 }
 
-.feature-id {
+.number {
     background: var(--blue-primary);
-    color: #ffffff;
+    color: #030712;
     font-weight: 800;
     font-size: 0.75rem;
     padding: 0.2rem 0.5rem;
     border-radius: 4px;
 }
 
-.feature-details strong {
+.kind {
     display: block;
     font-size: 0.85rem;
     color: var(--text-white);
 }
 
-.feature-details small {
+.where {
     font-size: 0.7rem;
     color: var(--text-muted);
 }
 
-#statusText {
+#status {
     font-size: 0.9rem;
     color: var(--text-muted);
     margin-top: 0.5rem;
@@ -299,4 +299,29 @@ input[type="file"] {
     0% { transform: translateX(0) translateY(0) rotate(-45deg); opacity: 1; }
     70% { opacity: 1; }
     100% { transform: translateX(-400px) translateY(400px) rotate(-45deg); opacity: 0; }
+}
+[hidden] {
+    display: none !important;
+}
+
+.btn:disabled {
+    opacity: 0.6;
+    cursor: default;
+    transform: none;
+}
+
+.kind {
+    display: block;
+    text-transform: capitalize;
+}
+
+.where {
+    display: block;
+}
+
+#status[data-tone="good"] { color: #4ade80; }
+#status[data-tone="bad"] { color: #f87171; }
+
+body.dropping .card {
+    border-color: var(--blue-glow);
 }
