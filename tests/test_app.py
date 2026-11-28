@@ -6,9 +6,9 @@ import numpy as np
 from fastapi.testclient import TestClient
 from PIL import Image
 
-import app as nyota
+import app as stargaze
 
-client = TestClient(nyota.app)
+client = TestClient(stargaze.app)
 
 
 def dark_sky(width=800, height=600):
@@ -80,7 +80,7 @@ def test_a_star_beside_a_nebula_keeps_its_own_box():
 
 
 def test_biggest_come_first_and_the_rest_are_only_counted(monkeypatch):
-    monkeypatch.setattr(nyota, "max_features", 3)
+    monkeypatch.setattr(stargaze, "max_features", 3)
     sky = dark_sky()
     for number, x in enumerate(range(60, 760, 70)):
         add_star(sky, x, 300, radius=4 + number % 4)
@@ -111,23 +111,23 @@ def test_a_file_that_isnt_an_image_gets_400():
 
 
 def test_an_upload_over_the_size_cap_gets_413(monkeypatch):
-    monkeypatch.setattr(nyota, "max_upload_bytes", 100)
+    monkeypatch.setattr(stargaze, "max_upload_bytes", 100)
     assert upload(dark_sky()).status_code == 413
 
 
 def test_an_image_with_too_many_pixels_is_refused_before_decoding(monkeypatch):
-    monkeypatch.setattr(nyota, "max_pixels", 1000)
+    monkeypatch.setattr(stargaze, "max_pixels", 1000)
     assert upload(dark_sky()).status_code == 413
 
 
 def test_big_photos_are_shrunk_first():
     sky = np.full((300, 4000, 3), 6, np.uint8)
-    assert max(returned_image(upload(sky)).size) == nyota.max_side
+    assert max(returned_image(upload(sky)).size) == stargaze.max_side
 
 
 def test_a_number_tag_at_the_top_edge_stays_in_the_picture():
-    assert nyota.tag_top(0, 20) == 0
-    assert nyota.tag_top(50, 20) == 30
+    assert stargaze.tag_top(0, 20) == 0
+    assert stargaze.tag_top(50, 20) == 30
     sky = dark_sky()
     add_star(sky, 100, 2)
     assert upload(sky).json()["found"] == 1
