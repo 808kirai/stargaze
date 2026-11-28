@@ -1,4 +1,4 @@
-# ruff for nyota, on top of ruff's own defaults
+# ruff for stargaze, on top of ruff's own defaults
 target-version = "py312"
 line-length = 120
 

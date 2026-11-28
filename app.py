@@ -30,7 +30,7 @@ colours = {
 # only the page's own files are served, never the rest of the folder
 page_files = {"index.html", "style.css", "script.js"}
 
-app = FastAPI(title="nyota")
+app = FastAPI(title="stargaze")
 
 # the copy of the page on github pages talks to a server running on the visitor's machine
 app.add_middleware(
@@ -51,7 +51,7 @@ def load_image(data):
     except Image.DecompressionBombError:
         raise HTTPException(413, "That image has too many pixels. Try one under 40 megapixels.") from None
     except (UnidentifiedImageError, OSError, ValueError):
-        raise HTTPException(400, "That file isn't an image Nyota can read. Try a JPG or PNG.") from None
+        raise HTTPException(400, "That file isn't an image Stargaze can read. Try a JPG or PNG.") from None
     img.thumbnail((max_side, max_side))
     return np.array(img)
 
