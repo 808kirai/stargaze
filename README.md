@@ -1,4 +1,4 @@
-Nyota
+stargaze
 
 A full-stack computer vision Model designed to detect and catalog space and sky targets in real time. Built with a custom Python backend using (FastAPI/OpenCV) and a lightweight, space-themed frontend.
 
