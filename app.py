@@ -1,131 +1,231 @@
-import io
 import base64
-import numpy as np
+import io
+from pathlib import Path
+
 import cv2
-from PIL import Image
-from fastapi import FastAPI, File, UploadFile
+import numpy as np
+from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from PIL import Image, ImageOps, UnidentifiedImageError
 
-app = FastAPI()
+here = Path(__file__).parent
 
+# limits checked before an upload is decoded
+max_upload_bytes = 15 * 1024 * 1024
+max_pixels = 40_000_000
+# big photos are shrunk to this long side first so a check stays quick
+max_side = 2000
+# only the biggest features get a box, the rest are counted
+max_features = 60
+
+# box colours in rgb, the page shows the same ones next to the list
+colours = {
+    "star": (134, 239, 172),
+    "star cluster": (103, 232, 249),
+    "nebula": (240, 171, 252),
+    "galaxy core": (253, 186, 116),
+}
+
+# only the page's own files are served, never the rest of the folder
+page_files = {"index.html", "style.css", "script.js"}
+
+app = FastAPI(title="nyota")
+
+# the copy of the page on github pages talks to a server running on the visitor's machine
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=["https://808kirai.github.io"],
+    allow_methods=["POST"],
 )
 
-def analyze_celestial_features(img_np):
-    """Processes image, verifies space background, and collects structured feature metadata."""
-    h, w, _ = img_np.shape
-    gray = cv2.cvtColor(img_np, cv2.COLOR_RGB2GRAY)
-    hsv = cv2.cvtColor(img_np, cv2.COLOR_RGB2HSV)
-    
-    # Space background verification
-    dark_pixel_ratio = np.sum(gray < 45) / gray.size
-    mean_brightness = np.mean(gray)
-    
-    if dark_pixel_ratio < 0.35 or mean_brightness > 75:
-        return img_np, [], 0
 
+def load_image(data):
+    try:
+        with Image.open(io.BytesIO(data)) as img:
+            if img.width * img.height > max_pixels:
+                raise HTTPException(413, "That image has too many pixels. Try one under 40 megapixels.")
+            # a jpeg can be decoded at a smaller size straight away
+            img.draft("RGB", (max_side, max_side))
+            img = ImageOps.exif_transpose(img).convert("RGB")
+    except Image.DecompressionBombError:
+        raise HTTPException(413, "That image has too many pixels. Try one under 40 megapixels.") from None
+    except (UnidentifiedImageError, OSError, ValueError):
+        raise HTTPException(400, "That file isn't an image Nyota can read. Try a JPG or PNG.") from None
+    img.thumbnail((max_side, max_side))
+    return np.array(img)
+
+
+def looks_like_night_sky(gray):
+    # most of a sky photo is dark, and it's dark on average
+    return np.mean(gray < 45) >= 0.35 and gray.mean() <= 75
+
+
+def outlines(mask):
+    found, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    return found
+
+
+def inside(point, box):
+    x, y, w, h = box
+    return x <= point[0] <= x + w and y <= point[1] <= y + h
+
+
+def centre(box):
+    x, y, w, h = box
+    return x + w / 2, y + h / 2
+
+
+def find_features(rgb):
+    """returns none when the photo isn't a night sky, otherwise every feature found, biggest first"""
+    gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+    if not looks_like_night_sky(gray):
+        return None
+    saturation = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)[:, :, 1]
     blurred = cv2.GaussianBlur(gray, (5, 5), 0)
-    
-    _, thresh_bright = cv2.threshold(blurred, 210, 255, cv2.THRESH_BINARY)
-    _, thresh_diffuse = cv2.threshold(blurred, 75, 255, cv2.THRESH_BINARY)
-    
-    contours_bright, _ = cv2.findContours(thresh_bright, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    contours_diffuse, _ = cv2.findContours(thresh_diffuse, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    
-    detected_objects = []
-    
-    # Process Diffuse Features (Galaxies & Nebulae)
-    for cnt in contours_diffuse:
-        area = cv2.contourArea(cnt)
-        if (h * w * 0.005) < area < (h * w * 0.70):
-            x, y, bw, bh = cv2.boundingRect(cnt)
-            mask = np.zeros(gray.shape, dtype=np.uint8)
-            cv2.drawContours(mask, [cnt], -1, 255, -1)
-            mean_val = cv2.mean(gray, mask=mask)[0]
-            sat_val = cv2.mean(hsv[:, :, 1], mask=mask)[0]
-            
-            if area > (h * w * 0.04) and mean_val > 90:
-                label = "Galaxy Core / Structure"
-                color = (255, 165, 0)
-            elif sat_val > 35:
-                label = "Emission Nebula"
-                color = (255, 0, 255)
-            else:
-                label = "Stellar Object Cluster"
-                color = (0, 255, 255)
-                
-            detected_objects.append({"x": x, "y": y, "bw": bw, "bh": bh, "label": label, "color": color})
+    total = gray.size
 
-    # Process High-Intensity Point Sources (Stars)
-    for cnt in contours_bright:
-        area = cv2.contourArea(cnt)
-        perimeter = cv2.arcLength(cnt, True)
-        if perimeter > 0 and 5 < area <= (h * w * 0.003):
-            circularity = 4 * np.pi * (area / (perimeter * perimeter))
-            if circularity > 0.55:
-                x, y, bw, bh = cv2.boundingRect(cnt)
-                detected_objects.append({"x": x, "y": y, "bw": bw, "bh": bh, "label": "Bright Star Source", "color": (0, 255, 0)})
+    # faint glowing patches, guessed from size, brightness and colour
+    patches = []
+    _, faint = cv2.threshold(blurred, 75, 255, cv2.THRESH_BINARY)
+    for outline in outlines(faint):
+        area = cv2.contourArea(outline)
+        if not total * 0.005 < area < total * 0.7:
+            continue
+        mask = np.zeros(gray.shape, np.uint8)
+        cv2.drawContours(mask, [outline], -1, 255, -1)
+        brightness = cv2.mean(gray, mask=mask)[0]
+        colour = cv2.mean(saturation, mask=mask)[0]
+        if area > total * 0.04 and brightness > 90:
+            kind = "galaxy core"
+        elif colour > 35:
+            kind = "nebula"
+        else:
+            kind = "star cluster"
+        patches.append({"kind": kind, "box": cv2.boundingRect(outline), "area": area})
 
-    output_img = img_np.copy()
-    feature_list = []
+    # small, round and very bright points are stars
+    stars = []
+    _, bright = cv2.threshold(blurred, 210, 255, cv2.THRESH_BINARY)
+    for outline in outlines(bright):
+        area = cv2.contourArea(outline)
+        perimeter = cv2.arcLength(outline, True)
+        if perimeter == 0 or not 5 < area <= total * 0.003:
+            continue
+        if 4 * np.pi * area / perimeter**2 > 0.55:
+            stars.append({"kind": "star", "box": cv2.boundingRect(outline), "area": area})
 
-    for idx, obj in enumerate(detected_objects, start=1):
-        x, y, bw, bh = obj["x"], obj["y"], obj["bw"], obj["bh"]
-        label, color = obj["label"], obj["color"]
-        
-        # Draw bounding boxes and index tags on image
-        cv2.rectangle(output_img, (x, y), (x + bw, y + bh), color, 2)
-        badge_text = f"#{idx} {label}"
-        cv2.rectangle(output_img, (x, y - 22), (x + len(badge_text) * 10, y), color, -1)
-        cv2.putText(output_img, badge_text, (x + 4, y - 6), 
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 0, 0), 1, cv2.LINE_AA)
-        
-        # Add metadata to output list
-        feature_list.append({
-            "id": idx,
-            "name": label,
-            "dimensions": f"{bw}x{bh}px",
-            "coords": f"({x}, {y})"
-        })
+    # a patch around just one star is that star's own glow, so it gets one box
+    for patch in list(patches):
+        within = [s for s in stars if inside(centre(s["box"]), patch["box"])]
+        if len(within) != 1:
+            continue
+        if patch["kind"] == "star cluster":
+            patches.remove(patch)
+        elif near_middle(within[0]["box"], patch["box"]):
+            stars.remove(within[0])
 
-    return output_img, feature_list, len(detected_objects)
+    return sorted(patches + stars, key=lambda f: f["area"], reverse=True)
+
+
+def near_middle(star_box, patch_box):
+    # a star right in the middle of a galaxy or nebula is its bright core, one off to the side is its own thing
+    star_x, star_y = centre(star_box)
+    patch_x, patch_y = centre(patch_box)
+    return abs(star_x - patch_x) < patch_box[2] / 6 and abs(star_y - patch_y) < patch_box[3] / 6
+
+
+def tag_top(y, tag_height):
+    # the number sits above the box, or just inside it when the box touches the top edge
+    return y - tag_height if y >= tag_height else y
+
+
+def draw(rgb, features):
+    out = rgb.copy()
+    long_side = max(rgb.shape[:2])
+    line = max(1, round(long_side / 700))
+    scale = max(0.4, long_side / 1800)
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    for number, feature in enumerate(features, start=1):
+        x, y, w, h = feature["box"]
+        colour = colours[feature["kind"]]
+        cv2.rectangle(out, (x, y), (x + w, y + h), colour, line)
+        tag = str(number)
+        (text_w, text_h), _ = cv2.getTextSize(tag, font, scale, line)
+        pad = max(2, line * 2)
+        top = tag_top(y, text_h + 2 * pad)
+        cv2.rectangle(out, (x, top), (x + text_w + 2 * pad, top + text_h + 2 * pad), colour, -1)
+        cv2.putText(out, tag, (x + pad, top + text_h + pad), font, scale, (3, 7, 18), line, cv2.LINE_AA)
+    return out
+
+
+def as_data_url(rgb):
+    buffer = io.BytesIO()
+    Image.fromarray(rgb).save(buffer, format="JPEG", quality=88)
+    return "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode()
+
+
+def describe(found, shown):
+    if found == 0:
+        return "Nothing stood out. Try a photo with brighter stars or a longer exposure."
+    if found > shown:
+        return f"Found {found} features. The {shown} biggest are boxed."
+    return f"Found {found} feature." if found == 1 else f"Found {found} features."
+
+
+def hex_colour(rgb):
+    return "#{:02x}{:02x}{:02x}".format(*rgb)
+
 
 @app.post("/api/detect")
-async def detect_objects(file: UploadFile = File(...)):
-    contents = await file.read()
-    image = Image.open(io.BytesIO(contents)).convert("RGB")
-    original_img = np.array(image)
-
-    annotated_img, feature_list, count = analyze_celestial_features(original_img)
-
-    res_img = Image.fromarray(annotated_img)
-    buffered = io.BytesIO()
-    res_img.save(buffered, format="JPEG")
-    base64_str = base64.b64encode(buffered.getvalue()).decode("utf-8")
-
-    if count == 0:
+def detect(file: UploadFile = File(...)):
+    data = file.file.read(max_upload_bytes + 1)
+    if len(data) > max_upload_bytes:
+        raise HTTPException(413, "That image is over 15 MB. Try a smaller one.")
+    rgb = load_image(data)
+    features = find_features(rgb)
+    if features is None:
         return {
-            "status": "error",
-            "message": "No astronomical features found in this image.",
-            "objects_detected": 0,
+            "night_sky": False,
+            "found": 0,
             "features": [],
-            "image": f"data:image/jpeg;base64,{base64_str}"
+            "message": "This doesn't look like a night sky. Try a photo taken in the dark.",
+            "image": as_data_url(rgb),
         }
-
+    shown = features[:max_features]
     return {
-        "status": "success",
-        "message": f"Identified {count} astronomical feature(s).",
-        "objects_detected": count,
-        "features": feature_list,
-        "image": f"data:image/jpeg;base64,{base64_str}"
+        "night_sky": True,
+        "found": len(features),
+        "features": [
+            {
+                "number": number,
+                "kind": f["kind"],
+                "colour": hex_colour(colours[f["kind"]]),
+                "x": f["box"][0],
+                "y": f["box"][1],
+                "width": f["box"][2],
+                "height": f["box"][3],
+            }
+            for number, f in enumerate(shown, start=1)
+        ],
+        "message": describe(len(features), len(shown)),
+        "image": as_data_url(draw(rgb, shown)),
     }
 
-# Inside app.py (e.g., with uvicorn/fastapi)
+
+@app.get("/", include_in_schema=False)
+def home():
+    return FileResponse(here / "index.html")
+
+
+@app.get("/{name}", include_in_schema=False)
+def page_file(name: str):
+    if name not in page_files:
+        raise HTTPException(404)
+    return FileResponse(here / name)
+
+
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("app:app", host="127.0.0.1", port=8001, reload=True)
+
+    uvicorn.run(app, host="127.0.0.1", port=8001)

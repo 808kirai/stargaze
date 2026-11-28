@@ -1,0 +1,7 @@
+# ruff for nyota, on top of ruff's own defaults
+target-version = "py312"
+line-length = 120
+
+[lint.flake8-bugbear]
+# fastapi's File in a route's arguments is how the upload is declared, not a call made once
+extend-immutable-calls = ["fastapi.File"]
