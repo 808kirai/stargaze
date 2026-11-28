@@ -50,6 +50,26 @@ def test_finds_each_star_in_a_dark_sky():
     assert response.json()["image"].startswith("data:image/jpeg;base64,")
 
 
+def test_soft_faint_stars_on_a_grainy_sky_are_found():
+    rng = np.random.default_rng(1)
+    height, width = 600, 800
+    sky = rng.normal(12, 4, (height, width)).clip(0, 255)
+    rows, cols = np.mgrid[0:height, 0:width]
+    spots = [(x, y) for x in range(80, 800, 160) for y in (150, 450)]
+    for number, (x, y) in enumerate(spots):
+        peak = 90 + 15 * number
+        sky += peak * np.exp(-((cols - x) ** 2 + (rows - y) ** 2) / (2 * 1.3**2))
+    grey = sky.clip(0, 255).astype(np.uint8)
+    response = upload(np.dstack([grey] * 3))
+    assert kinds(response) == ["star"] * len(spots)
+
+
+def test_a_satellite_trail_isnt_a_star():
+    sky = dark_sky()
+    cv2.line(sky, (100, 100), (600, 400), (255, 255, 255), 2)
+    assert upload(sky).json()["found"] == 0
+
+
 def test_patches_are_told_apart_by_size_brightness_and_colour():
     sky = dark_sky()
     add_patch(sky, 220, 300, (130, 80), (150, 150, 140))
